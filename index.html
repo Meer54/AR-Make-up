@@ -362,6 +362,13 @@ function snap(){
 /* ---------- face tracker ---------- */
 let fm=null,fmReady=null,lm=null,src=null,mirror=false,busy=false,video=null,stream=null,photoMode=false;
 function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+let prevLm=null;
+function steady(nl){
+ if(!nl||photoMode){prevLm=nl?nl.map(p=>({x:p.x,y:p.y})):null;return prevLm}
+ if(!prevLm||prevLm.length!==nl.length){prevLm=nl.map(p=>({x:p.x,y:p.y}));return prevLm}
+ let mv=0;for(const i of [1,33,263,61,291,152])mv+=Math.hypot(nl[i].x-prevLm[i].x,nl[i].y-prevLm[i].y);mv/=6;
+ const k=Math.min(1,Math.max(.28,.28+mv*70));
+ prevLm=nl.map((p,i)=>({x:prevLm[i].x+(p.x-prevLm[i].x)*k,y:prevLm[i].y+(p.y-prevLm[i].y)*k}));return prevLm}
 function tracker(){
  if(fmReady)return fmReady;
  mesh('Loading face mesh…','load');say('Loading the face tracker…');
@@ -375,8 +382,8 @@ function tracker(){
   }
   await loadScript(BASE+'face_mesh.js');
   fm=new FaceMesh({locateFile:f=>BASE+f});
-  fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
-  fm.onResults(r=>{lm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0]||null;busy=false;
+  fm.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:.5,minTrackingConfidence:.5});
+  fm.onResults(r=>{const nl=r.multiFaceLandmarks&&r.multiFaceLandmarks[0]||null;lm=steady(nl);busy=false;
    if(photoMode){say(lm?'':'No face found. Try a well-lit, front-facing photo.',lm?0:6000)}
    mesh(lm?'AR face mesh ready':'Looking for a face…',lm?'ready':'load');
    redraw()});
@@ -432,80 +439,121 @@ const IDX={
  shL:[33,246,161,160,159,158,157,173,133,55,65,52,53,46],
  shR:[263,466,388,387,386,385,384,398,362,285,295,282,283,276]
 };
-const L1=document.createElement('canvas'),L2=document.createElement('canvas'),SM=document.createElement('canvas');
-const g1=L1.getContext('2d'),g2=L2.getContext('2d'),gs=SM.getContext('2d');
+const L1=document.createElement('canvas'),L2=document.createElement('canvas'),SM=document.createElement('canvas'),WC=document.createElement('canvas');
+const g1=L1.getContext('2d',{willReadFrequently:true}),g2=L2.getContext('2d',{willReadFrequently:true}),gs=SM.getContext('2d'),wg=WC.getContext('2d',{willReadFrequently:true});
 let W=0,H=0;
 const pt=i=>[lm[i].x*W,lm[i].y*H];
-function shape(g,ids,dx=0){const p=ids.map(pt),n=p.length;g.moveTo((p[0][0]+p[n-1][0])/2+dx,(p[0][1]+p[n-1][1])/2);
- for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];g.quadraticCurveTo(a[0]+dx,a[1],(a[0]+b[0])/2+dx,(a[1]+b[1])/2)}g.closePath()}
-function soft(g,draw,blur,mode='source-over'){const off=W*3;g.save();g.globalCompositeOperation=mode;g.shadowColor='#fff';g.shadowBlur=blur;g.shadowOffsetX=off;g.fillStyle='#fff';g.beginPath();draw(-off);g.fill('evenodd');g.restore()}
-function tint(color){g2.globalCompositeOperation='source-over';g2.clearRect(0,0,W,H);g2.fillStyle=color;g2.fillRect(0,0,W,H);g2.globalCompositeOperation='destination-in';g2.drawImage(L1,0,0);g2.globalCompositeOperation='source-over';return L2}
-function put(c,mode,a){if(a<=0)return;ctx.globalCompositeOperation=mode;ctx.globalAlpha=Math.min(1,a);ctx.drawImage(c,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const lum=(r,g,b)=>.299*r+.587*g+.114*b;
+/* smooth closed path through points */
+function poly(g,p,dx=0){const n=p.length;g.moveTo((p[0][0]+p[n-1][0])/2+dx,(p[0][1]+p[n-1][1])/2);
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];g.quadraticCurveTo(a[0]+dx,a[1],(a[0]+b[0])/2+dx,(a[1]+b[1])/2)}g.closePath()}
+const shape=(g,ids,dx=0)=>poly(g,ids.map(pt),dx);
+/* soft-edged fill via shadow trick (works in every browser) */
+function soft(g,draw,blur,mode='source-over',alpha=1){const off=W*3;g.save();g.globalCompositeOperation=mode;g.globalAlpha=alpha;g.shadowColor='#fff';g.shadowBlur=blur;g.shadowOffsetX=off;g.fillStyle='#fff';g.beginPath();draw(-off);g.fill('evenodd');g.restore()}
+/* resample polyline b to the length of a */
+function resample(b,n){const out=[];for(let i=0;i<n;i++){const t=i/(n-1)*(b.length-1),j=Math.min(b.length-2,Math.floor(t));out.push(lerp(b[j],b[j+1],t-j))}return out}
+const LID={L:[33,246,161,160,159,158,157,173,133],R:[263,466,388,387,386,385,384,398,362]};
+const BROWLO={L:[46,53,52,65,55],R:[276,283,282,295,285]};
+function band(side,t,ext){const lid=LID[side].map(pt),br=resample(BROWLO[side].map(pt),lid.length);
+ const up=lid.map((p,i)=>lerp(p,br[i],t));
+ const o=lid[0],dir=[o[0]-lid[lid.length-1][0],o[1]-lid[lid.length-1][1]],L=Math.hypot(...dir);
+ const wing=[o[0]+dir[0]/L*ext,o[1]+dir[1]/L*ext-ext*.35];
+ return [...lid,...up.slice().reverse(),wing]}
+
+let BX=0,BY=0,BW=0,BH=0;
+function mask(draw){g1.setTransform(1,0,0,1,0,0);g1.globalCompositeOperation='source-over';g1.globalAlpha=1;g1.clearRect(0,0,W,H);draw();return g1.getImageData(BX,BY,BW,BH).data}
 
 function makeup(){
- const fw=dist(pt(234),pt(454));
+ const fw=dist(pt(234),pt(454));if(fw<20)return;
+ let x0=W,y0=H,x1=0,y1=0;for(const i of IDX.oval){const [x,y]=pt(i);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+ const pad=fw*.1;BX=Math.max(0,Math.floor(x0-pad));BY=Math.max(0,Math.floor(y0-pad));BW=Math.min(W,Math.ceil(x1+pad))-BX;BH=Math.min(H,Math.ceil(y1+pad))-BY;
+ if(BW<8||BH<8)return;
+ const img=wg.getImageData(BX,BY,BW,BH),d=img.data,N=BW*BH*4;
+
+ /* ---- foundation: edge-aware smoothing + luminance-preserving tone ---- */
  if(S.base.on){
-  g1.clearRect(0,0,W,H);
-  soft(g1,dx=>shape(g1,IDX.oval,dx),fw*.05);
-  for(const [r,b] of [['eyeL',.03],['eyeR',.03],['browL',.02],['browR',.02],['lipO',.02]])soft(g1,dx=>shape(g1,IDX[r],dx),fw*b,'destination-out');
-  const sm=S.base.smooth/100;
-  if(sm>0){const k=Math.max(24,Math.round(W/90));SM.width=Math.ceil(W/k*6);SM.height=Math.ceil(H/k*6);
-   gs.drawImage(src,0,0,SM.width,SM.height);
-   g2.globalCompositeOperation='source-over';g2.clearRect(0,0,W,H);g2.imageSmoothingQuality='high';g2.drawImage(SM,0,0,W,H);
-   g2.globalCompositeOperation='destination-in';g2.drawImage(L1,0,0);g2.globalCompositeOperation='source-over';
-   put(L2,'source-over',sm*.55)}
-  const i=S.base.int/100,c=tint(col('base'));
-  put(c,'soft-light',i*.9);put(c,'color',i*.25);put(c,'source-over',i*.12);
+  const ov=IDX.oval.map(pt),cx=ov.reduce((a,p)=>a+p[0],0)/ov.length,cy=ov.reduce((a,p)=>a+p[1],0)/ov.length;
+  const sh2=ov.map(([x,y])=>[cx+(x-cx)*.92,cy+(y-cy)*.9]);
+  const m=mask(()=>{soft(g1,dx=>poly(g1,sh2,dx),fw*.09);
+   for(const [r,b] of [['eyeL',.025],['eyeR',.025],['browL',.02],['browR',.02],['lipO',.015]])soft(g1,dx=>shape(g1,IDX[r],dx),fw*b,'destination-out')});
+  const sm=S.base.smooth/100,amt=S.base.int/100*.55,T=rgb(col('base')),Lt=lum(...T)||1;
+  let bl=null;
+  if(sm>0){const sw=Math.max(8,Math.round(BW/7)),shh=Math.max(8,Math.round(BH/7));SM.width=sw;SM.height=shh;
+   gs.drawImage(WC,BX,BY,BW,BH,0,0,sw,shh);g2.clearRect(0,0,BW,BH);g2.imageSmoothingQuality='high';g2.drawImage(SM,0,0,sw,shh,0,0,BW,BH);bl=g2.getImageData(0,0,BW,BH).data}
+  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+   let r=d[i],g=d[i+1],b=d[i+2];
+   if(bl){const L0=lum(r,g,b),w=sm*a*Math.max(0,1-Math.abs(L0-lum(bl[i],bl[i+1],bl[i+2]))/26)*.85;r+=(bl[i]-r)*w;g+=(bl[i+1]-g)*w;b+=(bl[i+2]-b)*w}
+   const k=lum(r,g,b)/Lt,t=a*amt;
+   r+=(T[0]*k-r)*t;g+=(T[1]*k-g)*t;b+=(T[2]*k-b)*t;
+   d[i]=r;d[i+1]=g;d[i+2]=b}
  }
+
+ /* ---- brows: tint the hairs, lightly fill gaps ---- */
  if(S.brow.on){
-  g1.clearRect(0,0,W,H);
-  soft(g1,dx=>{shape(g1,IDX.browL,dx);shape(g1,IDX.browR,dx)},fw*.012);
-  const i=S.brow.int/100,c=tint(col('brow'));put(c,'multiply',i*.7);put(c,'color',i*.5);
+  const m=mask(()=>soft(g1,dx=>{shape(g1,IDX.browL,dx);shape(g1,IDX.browR,dx)},fw*.012));
+  let sk=0,c=0;for(const p of [151,9,8,108,337]){const [x,y]=pt(p),xi=Math.round(x)-BX,yi=Math.round(y)-BY;if(xi>=0&&yi>=0&&xi<BW&&yi<BH){const j=(yi*BW+xi)*4;sk+=lum(d[j],d[j+1],d[j+2]);c++}}
+  sk=c?sk/c:160;
+  const T=rgb(col('brow')),Lt=lum(...T)||1,amt=S.brow.int/100;
+  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+   const L0=lum(d[i],d[i+1],d[i+2]),hair=Math.min(1,Math.max(0,(sk-L0)/(sk*.3))),k=Math.min(1.4,Math.pow(L0/Lt,.6)*.9),t=a*amt*(.3+.7*hair),f=a*amt*.22;
+   for(let c2=0;c2<3;c2++){let v=d[i+c2];v+=(T[c2]*k-v)*t;v*=1-f*(1-T[c2]/255);d[i+c2]=v}}
  }
+
+ /* ---- eyeshadow: dense at lash line, fading to the crease ---- */
  if(S.eye.on){
-  g1.clearRect(0,0,W,H);
-  soft(g1,dx=>shape(g1,IDX.shL,dx),fw*.035);soft(g1,dx=>shape(g1,IDX.shR,dx),fw*.035);
-  soft(g1,dx=>{shape(g1,IDX.eyeL,dx);shape(g1,IDX.eyeR,dx)},fw*.006,'destination-out');
-  const i=S.eye.int/100,c=tint(col('eye'));put(c,'multiply',i*.75);put(c,'color',i*.35);
-  if(sh('eye')[1]==='Shimmer'){g1.clearRect(0,0,W,H);
-   for(const [a,b] of [[159,105],[386,334]]){const p=pt(a),q=pt(b);soft(g1,dx=>g1.ellipse(p[0]+(q[0]-p[0])*.3+dx,p[1]+(q[1]-p[1])*.3,fw*.05,fw*.025,0,0,Math.PI*2),fw*.03)}
-   put(tint('#fff4dc'),'screen',i*.35)}
+  const m=mask(()=>{for(const s of ['L','R']){soft(g1,dx=>poly(g1,band(s,.62,fw*.06),dx),fw*.035,'source-over',.55);soft(g1,dx=>poly(g1,band(s,.3,fw*.035),dx),fw*.018)}
+   soft(g1,dx=>{shape(g1,IDX.eyeL,dx);shape(g1,IDX.eyeR,dx)},fw*.004,'destination-out')});
+  const T=rgb(col('eye')),Lt=lum(...T)||1,amt=S.eye.int/100,shim=sh('eye')[1]==='Shimmer';
+  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+   const L0=lum(d[i],d[i+1],d[i+2]),k=Math.pow(L0/Lt,.5),t=a*amt;
+   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.12,lt=Math.min(255,T[c]*k);v+=(mul-v)*t*.75;v+=(lt-v)*t*.35;if(shim)v+=(255-v)*t*t*.22;d[i+c]=v}}
  }
+
+ /* ---- blush: angled sweep along the cheekbone ---- */
  if(S.cheek.on){
-  g1.clearRect(0,0,W,H);
-  const r=fw*.14;
-  for(const [a,b] of [[50,234],[280,454]]){const p=pt(a),q=pt(b),cx=p[0]+(q[0]-p[0])*.15,cy=p[1]-fw*.01;
-   const gr=g1.createRadialGradient(cx,cy,0,cx,cy,r);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.55,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');
-   g1.fillStyle=gr;g1.beginPath();g1.ellipse(cx,cy,r,r*.8,0,0,Math.PI*2);g1.fill()}
-  const i=S.cheek.int/100*(sh('cheek')[1]==='Sheer'?.75:1),c=tint(col('cheek'));put(c,'multiply',i*.55);put(c,'soft-light',i*.6);
+  const m=mask(()=>{for(const [ap,ear] of [[205,234],[425,454]]){const A=pt(ap),E=pt(ear),c=lerp(A,E,.32),ang=Math.atan2(E[1]-A[1],E[0]-A[0])-(ear===234?-.25:.25),rx=fw*.17,ry=fw*.09;
+    g1.save();g1.translate(c[0],c[1]-fw*.015);g1.rotate(ang);g1.scale(1,ry/rx);
+    const gr=g1.createRadialGradient(0,0,0,0,0,rx);gr.addColorStop(0,'rgba(255,255,255,.95)');gr.addColorStop(.45,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');
+    g1.fillStyle=gr;g1.beginPath();g1.arc(0,0,rx,0,Math.PI*2);g1.fill();g1.restore()}});
+  const T=rgb(col('cheek')),Lt=lum(...T)||1,amt=S.cheek.int/100*(sh('cheek')[1]==='Sheer'?.75:1);
+  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+   const L0=lum(d[i],d[i+1],d[i+2]),k=L0/Lt,t=a*amt;
+   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.18;v+=(mul-v)*t*.55;v+=(T[c]*k-v)*t*.18;d[i+c]=v}}
  }
+
+ /* ---- lipstick: recolour while keeping lip lines and natural shine ---- */
  if(S.lip.on){
-  g1.clearRect(0,0,W,H);
-  soft(g1,dx=>{shape(g1,IDX.lipO,dx);shape(g1,IDX.lipI,dx)},fw*.012);
-  const f=sh('lip')[1],i=S.lip.int/100*(f==='Sheer'?.7:1),c=tint(col('lip')),matte=/Matte/i.test(f);
-  put(c,'color',i*.95);put(c,'multiply',i*(matte?.75:.5));
-  if(matte)put(c,'source-over',i*.25);
-  else{
-   const glossy=f==='Gloss'||f==='Sheer';
-   g1.clearRect(0,0,W,H);const a=pt(14),b=pt(17),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2-dist(a,b)*.1,rw=dist(pt(61),pt(291))*(glossy?.2:.14);
-   soft(g1,dx=>g1.ellipse(cx+dx,cy,rw,rw*.35,0,0,Math.PI*2),rw*.6);
-   soft(g1,dx=>shape(g1,IDX.lipI,dx),fw*.006,'destination-out');
-   put(tint('#ffffff'),'screen',S.lip.int/100*(glossy?.6:.3));
-  }
+  const m=mask(()=>soft(g1,dx=>{shape(g1,IDX.lipO,dx);shape(g1,IDX.lipI,dx)},fw*.006));
+  let sum=0,cnt=0;for(let i=0;i<N;i+=4)if(m[i+3]>160){sum+=lum(d[i],d[i+1],d[i+2]);cnt++}
+  const mean=cnt?sum/cnt:120,T=rgb(col('lip')),f=sh('lip')[1],matte=/Matte/i.test(f),gloss=f==='Gloss'||f==='Sheer';
+  const amt=S.lip.int/100*(f==='Sheer'?.55:1);
+  let hl=null;
+  if(!matte){const a=pt(14),b=pt(17),c=lerp(a,b,.4),rw=dist(pt(61),pt(291))*(gloss?.17:.12);
+   hl=mask(()=>{soft(g1,dx=>g1.ellipse(c[0]+dx,c[1],rw,rw*.3,0,0,Math.PI*2),rw*.5);const u=lerp(pt(0),pt(13),.45);soft(g1,dx=>g1.ellipse(u[0]+dx,u[1],rw*.5,rw*.15,0,0,Math.PI*2),rw*.35,'source-over',.6)})}
+  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+   const L0=lum(d[i],d[i+1],d[i+2]);let k=L0/mean;
+   k=matte?Math.min(1.12,1+(k-1)*.55):Math.min(1.5,k*(gloss?1.04:1));
+   const spec=matte?0:Math.max(0,k-1.12)*(gloss?260:150)+(hl?hl[i+3]/255*(gloss?120:55):0),t=a*amt;
+   for(let c=0;c<3;c++){let v=d[i+c];const tgt=T[c]*k+spec;v+=(tgt-v)*t;d[i+c]=v}}
  }
+ wg.putImageData(img,BX,BY);
 }
 const LIGHT={studio:[['#ffb36b','soft-light',.45],['#ffe2c2','multiply',.25]],eve:[['#5a3f7a','multiply',.28],['#ff9a60','soft-light',.25]]};
-function base(){ctx.setTransform(mirror?-1:1,0,0,1,mirror?W:0,0);ctx.drawImage(src,0,0,W,H)}
+function base(c){ctx.setTransform(mirror?-1:1,0,0,1,mirror?W:0,0);ctx.drawImage(c,0,0,W,H)}
 function redraw(){
  if(!src)return;
  const sw=src.videoWidth||src.width,shh=src.videoHeight||src.height;if(!sw)return;
  if(cv.width!==sw||cv.height!==shh){cv.width=sw;cv.height=shh}
- W=sw;H=shh;if(L1.width!==W||L1.height!==H){L1.width=L2.width=W;L1.height=L2.height=H}
+ W=sw;H=shh;if(L1.width!==W||L1.height!==H){L1.width=W;L1.height=H;WC.width=W;WC.height=H}
+ if(L2.width<W||L2.height<H){L2.width=W;L2.height=H}
  $('stage').style.aspectRatio=W+'/'+H;
- base();
- if(lm)makeup();
- if(S.cmp){const x=W*S.split/100;ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.beginPath();ctx.rect(0,0,x,H);ctx.clip();base();ctx.restore()}
+ wg.drawImage(src,0,0,W,H);
+ if(lm)try{makeup()}catch(e){console.warn(e)}
+ base(WC);
+ if(S.cmp){const x=W*S.split/100;ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.beginPath();ctx.rect(0,0,x,H);ctx.clip();base(src);ctx.restore()}
  ctx.setTransform(1,0,0,1,0,0);
  for(const [c,m,a] of LIGHT[S.light]||[]){ctx.globalCompositeOperation=m;ctx.globalAlpha=a;ctx.fillStyle=c;ctx.fillRect(0,0,W,H)}
  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
