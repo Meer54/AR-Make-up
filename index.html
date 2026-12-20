@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AR makeup studio</title>
+<meta name="claude:search" content="A live AR makeup studio that tracks your face through the camera or a selfie and applies lipstick, blush, eyeshadow, brow tint and foundation. Pick lookbook presets, compare bare skin and made-up halves with a split slider, switch daylight, studio and evening lighting, inspect each shade and add it to a bag. Warm cream boutique styling with serif headings, like a cosmetics counter's virtual try-on.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5efe9,#17110e);--card:light-dark(#fffdfb,#221a16);--tint:light-dark(#f8efe8,#2c211c);--ink:light-dark(#2a1c16,#f4e9e0);--mute:light-dark(#8a7466,#b9a394);--line:light-dark(#e9ddd3,#3b2e27);--rust:light-dark(#8f3222,#d4644c);--rust2:light-dark(#c0634f,#e08a73);--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2.5px solid var(--rust2);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{border-bottom:1px solid var(--line);background:var(--card)}
+.top .in{max-width:1320px;margin:auto;padding:12px clamp(14px,3vw,28px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.logo{display:flex;align-items:baseline;gap:10px;margin-right:auto}
+.logo h1{font-size:26px;letter-spacing:.02em}
+.logo span{font-size:13px;color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--tint);font-size:13px;font-weight:500}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#b9a394}
+.pill.ready::before{background:#2e9b5f}.pill.load::before{background:#e0a030;animation:bl 1s infinite}.pill.err::before{background:#d13b3b}
+@keyframes bl{50%{opacity:.3}}
+.tb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600;text-decoration:none;color:inherit}
+.tb:hover{border-color:var(--rust2)}
+.tb svg{width:17px;height:17px}
+.tb.pri{background:var(--rust);color:var(--on);border-color:var(--rust)}
+</style>
+<header class="top"><div class="in">
+  <div class="logo"><h1>Maison Teint</h1><span>Atelier shade studio</span></div>
+  <span class="pill" id="mesh">Face mesh idle</span>
+  <button class="tb" id="camTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Use live camera</button>
+  <button class="tb" id="upTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload selfie</button>
+  <button class="tb" id="bagTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg><span>Bag (<span id="bagN">0</span>)</span></button>
+</div></header>
+
+<style>
+main{max-width:1320px;margin:auto;padding:18px clamp(14px,3vw,28px) 40px;display:grid;grid-template-columns:270px minmax(0,1fr) 290px;grid-template-areas:"l c r";gap:18px;align-items:start}
+@media(max-width:1120px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"c c" "l r"}}
+@media(max-width:720px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "r" "l"}}
+.colL{grid-area:l;display:grid;gap:12px}.colC{grid-area:c;display:grid;gap:12px}.colR{grid-area:r;display:grid;gap:12px}
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:2px 2px 0}
+.hd h2{font-size:21px}
+.hd small{font-size:13px;color:var(--mute)}
+</style>
+<main>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.seg{display:inline-flex;flex-wrap:wrap;padding:3px;gap:2px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.seg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;font-size:13px;font-weight:600;color:var(--mute)}
+.seg button svg{width:15px;height:15px}
+.seg button[aria-pressed=true]{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.tog{min-height:42px;padding:0 14px;border-radius:11px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px}
+.tog[aria-pressed=true]{border-color:var(--rust2);color:var(--rust);background:light-dark(#fbeae4,#3a221b)}
+.ico{width:42px;height:42px;border-radius:11px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center}
+.ico svg{width:19px;height:19px}
+.stage{position:relative;width:min(100%,560px);justify-self:center;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:#d9bfa9;touch-action:none}
+.stage canvas{width:100%;height:100%;display:block;object-fit:contain}
+.lab{position:absolute;top:10px;padding:4px 10px;border-radius:7px;background:rgba(255,253,251,.92);color:#2a1c16;font-size:13px;font-weight:600;display:none}
+.lab.l{left:10px}.lab.r{right:10px}
+.split{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(255,255,255,.95);display:none;pointer-events:none}
+.split i{position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);display:grid;place-items:center}
+.split i::before{content:"";width:6px;height:10px;border:2px solid #8f3222;border-width:0 2px}
+.live.cmp .lab,.live.cmp .split{display:block}
+.start{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(110% 80% at 50% 35%,#f3e2d3,#d9bfa9 70%);color:#2a1c16}
+.start svg.art{width:min(300px,70%);height:auto}
+.start h2{font-size:clamp(22px,3vw,28px);margin:6px 0}
+.start p{margin:0 auto 14px;max-width:32ch;color:#6e5649;font-size:14px}
+.start .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.start .tb{border-color:#c9ab95;background:#fffdfb;color:#2a1c16}
+.start .tb.pri{background:#8f3222;color:#fff;border-color:#8f3222}
+.msg{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(255,253,251,.95);color:#2a1c16;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:500;box-shadow:0 6px 18px -6px rgba(0,0,0,.35);display:none}
+.msg.on{display:block}
+.sp{display:flex;align-items:center;gap:12px;width:min(100%,560px);justify-self:center;font-size:13px;font-weight:600;color:var(--mute);padding:8px 14px}
+.sp input{flex:1;accent-color:var(--rust)}
+.sp output{width:38px;text-align:right;color:var(--ink)}
+</style>
+<section class="colC">
+  <div class="ctrl">
+    <div class="seg" id="light" aria-label="Lighting">
+      <button data-l="day" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>Daylight 5500K</button>
+      <button data-l="studio" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z"/></svg>Studio 3200K</button>
+      <button data-l="eve" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></svg>Evening</button>
+    </div>
+    <button class="tog" id="cmpBtn" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>Before / after: <span id="cmpTxt">On</span></button>
+    <button class="ico" id="snapBtn" title="Take a snapshot" aria-label="Take a snapshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+  </div>
+  <div class="stage cmp" id="stage">
+    <canvas id="cv" width="600" height="800" aria-label="Makeup preview"></canvas>
+    <span class="lab l">Bare skin</span><span class="lab r">Live AR shade</span>
+    <div class="split" id="split" style="left:50%"><i></i></div>
+    <div class="start" id="start"><div>
+      <svg class="art" viewBox="0 0 240 220" aria-hidden="true">
+        <defs><radialGradient id="sk" cx=".45" cy=".38"><stop offset="0" stop-color="#e9bfa0"/><stop offset="1" stop-color="#c98d6a"/></radialGradient><radialGradient id="bl"><stop offset="0" stop-color="#d9644f" stop-opacity=".55"/><stop offset="1" stop-color="#d9644f" stop-opacity="0"/></radialGradient></defs>
+        <path d="M62 120q-4-92 58-96t58 96q2 60-10 96H72q-12-36-10-96z" fill="#2e1d16"/>
+        <ellipse cx="120" cy="118" rx="46" ry="60" fill="url(#sk)"/>
+        <path d="M74 98q2-56 46-58t46 58q-18-30-46-30t-46 30z" fill="#2e1d16"/>
+        <ellipse cx="146" cy="136" rx="15" ry="10" fill="url(#bl)"/>
+        <path d="M134 108q10-10 22 0q-11-4-22 0z" fill="#8a5a3a" opacity=".6"/>
+        <path d="M86 110q10 5 20 0M134 110q10 5 20 0" stroke="#2e1d16" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <path d="M86 98q10-5 20-2M134 96q10-3 20 2" stroke="#3a2519" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <path d="M120 159q7-3 13 1q-6 9-13 8z" fill="#b84a39"/><path d="M120 159q-7-3-13 1q6 9 13 8z" fill="#b98472" opacity=".7"/>
+        <path d="M120 40v156" stroke="#fff" stroke-width="2" opacity=".9"/><circle cx="120" cy="118" r="9" fill="#fff"/><path d="M117 115v6M123 115v6" stroke="#8f3222" stroke-width="2"/>
+        <g transform="translate(196 60) rotate(16)"><rect x="-8" y="8" width="16" height="30" rx="3" fill="#2a1c16"/><rect x="-6" y="-2" width="12" height="11" rx="2" fill="#c9a050"/><path d="M-5-2v-13q5-6 10-3v16z" fill="#b84a39"/></g>
+        <g transform="translate(36 176)"><circle r="20" fill="#2a1c16"/><circle r="14" fill="#e8957a"/></g>
+      </svg>
+      <h2>Your live shade mirror</h2>
+      <p>Turn on the camera or upload a front-facing selfie. Everything stays on your device.</p>
+      <div class="row"><button class="tb pri" id="camBtn">Use live camera</button><button class="tb" id="upBtn">Upload selfie</button></div>
+    </div></div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+  <label class="sp card" for="cmp">Split position <input type="range" id="cmp" min="0" max="100" value="50"><output id="cmpO">50%</output></label>
+
+<style>
+.prod{padding:14px}
+.ptop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.tabs{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px}
+.tabs button{min-height:36px;padding:0 14px;border:0;border-radius:8px;background:none;font-size:14px;font-weight:600;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--rust);color:var(--on)}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer;position:relative}
+.sw input{position:absolute;opacity:0;width:44px;height:26px;right:0;margin:0;cursor:pointer}
+.sw b{position:relative;width:44px;height:26px;border-radius:99px;background:var(--line);transition:.2s}
+.sw b::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.sw input:checked+b{background:var(--rust)}
+.sw input:checked+b::after{transform:translateX(18px)}
+.sw input:focus-visible+b{outline:2.5px solid var(--rust2);outline-offset:2px}
+.rng{display:grid;grid-template-columns:auto minmax(0,1fr) 40px;align-items:center;gap:12px;font-size:13px;font-weight:600;color:var(--mute);margin:4px 0}
+.rng input{accent-color:var(--rust)}
+.rng output{text-align:right;color:var(--ink)}
+.shades{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.sh{display:flex;align-items:center;gap:10px;padding:10px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);text-align:left;transition:border-color .15s}
+.sh:hover{border-color:var(--rust2)}
+.sh[aria-pressed=true]{border-color:var(--rust2);background:light-dark(#fbeae4,#3a221b)}
+.dot{width:30px;height:30px;flex:none;border-radius:50%;background:var(--c);box-shadow:inset 0 -4px 8px rgba(0,0,0,.18),inset 0 3px 6px rgba(255,255,255,.25)}
+.sh b{display:block;font-size:14px;line-height:1.2}
+.sh small{font-size:13px;color:var(--mute)}
+.off .shades,.off .rng{opacity:.45}
+</style>
+  <div class="card prod" id="prod"></div>
+</section>
+
+<style>
+.pre{display:block;width:100%;padding:12px 14px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:13px;transition:border-color .15s}
+.pre:hover{border-color:var(--rust2)}
+.pre[aria-pressed=true]{border-color:var(--rust2);background:light-dark(#fdf6f2,#2c1d18)}
+.pre .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pre h3{font-size:17px}
+.pre .t small{font-size:13px;color:var(--mute);white-space:nowrap}
+.pre[aria-pressed=true] .t small{color:var(--rust);font-weight:600}
+.pre p{margin:3px 0 8px;font-size:13px;color:var(--mute)}
+.pre .ds{display:flex;gap:5px}
+.pre .ds i{width:14px;height:14px;border-radius:50%;background:var(--c)}
+.wear{padding:14px}
+.wear .t{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.wear h3{font-size:17px}
+.sm{white-space:nowrap;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600}
+.sm:hover{border-color:var(--rust2)}
+.wl{list-style:none;margin:0;padding:0}
+.wl li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.wl li:first-child{border-top:0}
+.wl i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.wl span{margin-left:auto;color:var(--mute);text-align:right}
+.wl li.x i{background:var(--line)}
+</style>
+<section class="colL">
+  <div class="hd"><h2>Lookbook presets</h2><small>One-click apply</small></div>
+  <div id="presets" style="display:grid;gap:8px"></div>
+  <div class="card wear">
+    <div class="t"><h3>Currently wearing</h3><button class="sm" id="reset">Reset mirror</button></div>
+    <ul class="wl" id="wear"></ul>
+  </div>
+</section>
+
+<style>
+.insp{padding:16px}
+.ih{display:flex;gap:12px;align-items:center}
+.big{width:52px;height:52px;flex:none;border-radius:50%;background:var(--c);box-shadow:inset 0 -6px 10px rgba(0,0,0,.2),inset 0 5px 8px rgba(255,255,255,.25)}
+.ih h3{font-size:19px}
+.ih small{font-size:13px;color:var(--mute)}
+.ih .pr{margin-left:auto;align-self:flex-start;font-weight:700;color:var(--rust)}
+.spec{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px;padding:12px 0;border-block:1px solid var(--line);font-size:14px}
+.spec small{display:block;font-size:13px;color:var(--mute)}
+.spec b{font-weight:600}
+.insp p{font-size:14px;color:var(--mute);margin:0 0 14px}
+.add{width:100%;min-height:46px;border:0;border-radius:10px;background:var(--rust);color:var(--on);font-weight:700;font-size:15px}
+.add.in{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--rust2)}
+.bag{padding:14px 16px}
+.bag .t{display:flex;justify-content:space-between;align-items:baseline}
+.bag h3{font-size:17px}
+.bag .t b{color:var(--rust)}
+.bl{list-style:none;margin:8px 0 0;padding:0}
+.bl li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.bl i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.bl small{color:var(--mute);font-size:13px}
+.bl span{margin-left:auto;font-weight:600}
+.bl button{width:30px;height:30px;border:0;border-radius:8px;background:none;color:var(--mute);font-size:18px;line-height:1}
+.bl button:hover{background:var(--tint);color:var(--ink)}
+.empty{font-size:14px;color:var(--mute);margin:8px 0 0}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+</style>
+<section class="colR">
+  <div class="hd"><h2>Shade inspector</h2><small id="zone">Lip zone</small></div>
+  <div class="card insp" id="insp"></div>
+  <div class="card bag" id="bag"></div>
+</section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(23,17,14,.7);display:none;place-items:center;padding:20px;z-index:10}
+.modal.on{display:grid}
+.modal .box{background:var(--card);border-radius:16px;padding:16px;max-width:min(560px,100%);max-height:100%;overflow:auto;display:grid;gap:12px}
+.modal img{width:100%;border-radius:10px;display:block}
+.modal .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute)}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Snapshot">
+  <div class="box"><img id="snapImg" alt="Snapshot of your look"><div class="row"><span>Right-click or long-press the picture to save it.</span><span style="display:flex;gap:8px"><a class="tb" id="dl" download="my-look.png" href="#">Download</a><button class="tb pri" id="close">Close</button></span></div></div>
+</div>
+
+<script>
+const hot=self.claude?.hot;
+const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/';
+const P={
+ lip:{tab:'Lip',zone:'Lip zone',line:'Velvet lip tint',price:28,shades:[
+  ['Terracotta haze','Soft matte','#b84a39','Warm burnt-sienna pigment with a blurred velvet finish. Flatters warm olive and neutral undertones.'],
+  ['Fig velvet','Satin','#7e2a3c','Deep fig wine with a cushiony satin sheen. Strong on fair to medium skin, rich on deep skin.'],
+  ['Spiced rosewood','Satin','#8f4a4c','A muted rose-brown that reads polished, never loud. An everyday shade for cool and neutral undertones.'],
+  ['Petal nectar','Sheer','#d07a72','A sheer coral-pink wash that lets the natural lip show through. Light, fresh, easy to wear.'],
+  ['Classic crimson','Soft matte','#a8162c','A true blue-red that brightens teeth and suits almost every undertone.'],
+  ['Nude linen','Satin','#b98472','A your-lips-but-better beige-pink. Pick it a shade deeper than your skin for balance.'],
+  ['Berry lacquer','Gloss','#6e1a3a','A high-shine berry with mirror gloss. Dramatic in evening light.'],
+  ['Coral bloom','Gloss','#e0604f','A juicy coral gloss with a warm glow. Made for warm and golden undertones.']]},
+ cheek:{tab:'Cheek',zone:'Cheek zone',line:'Silk cheek tint',price:24,shades:[
+  ['Apricot silk','Satin','#e8957a','A soft apricot flush that warms the face without looking orange.'],
+  ['Rose quartz','Satin','#d9788a','A cool pink glow that looks like natural colour after a walk.'],
+  ['Berry flush','Sheer','#b0506a','A buildable berry stain. Tap on lightly for fair skin, layer for deep skin.'],
+  ['Terracotta glow','Matte','#c46a4f','A sun-warmed brick tone that doubles as a soft bronzer.'],
+  ['Peach fizz','Sheer','#f2a283','A bright, sheer peach for a fresh, youthful finish.'],
+  ['Mauve dusk','Matte','#a87482','A smoky mauve that sculpts as it colours.']]},
+ eye:{tab:'Eye',zone:'Eye zone',line:'Lid pigment',price:32,shades:[
+  ['Warm bronze','Shimmer','#8a5a3a','A toasted bronze with fine golden shimmer. Makes brown and green eyes pop.'],
+  ['Soft taupe','Matte','#7c6a62','A cool grey-brown that defines the crease without looking dramatic.'],
+  ['Plum smoke','Matte','#5e3552','A smoky aubergine that brings out green and hazel eyes.'],
+  ['Gilded sand','Shimmer','#c9a050','A light-catching gold that brightens the lid.'],
+  ['Kohl','Matte','#3a3a40','A soft charcoal for a smoky, smudged lid.'],
+  ['Rose gold','Shimmer','#c48478','A pink-gold metallic that suits every eye colour.']]},
+ brow:{tab:'Brow',zone:'Brow zone',line:'Brow gel tint',price:22,shades:[
+  ['Soft umber','Natural','#4a3326','A neutral mid-brown for dark blonde to brunette hair.'],
+  ['Ash taupe','Natural','#5d5048','A cool taupe that keeps light brows from looking warm.'],
+  ['Warm auburn','Natural','#6b3a26','A red-brown for auburn and copper hair.'],
+  ['Soft black','Natural','#2a2220','A softened black for black and very dark brown hair.'],
+  ['Honey blonde','Natural','#8a6a48','A golden light brown for blonde brows.']]},
+ base:{tab:'Base',zone:'Face zone',line:'Skin veil foundation',price:38,shades:[
+  ['Porcelain 1N','Satin skin','#f3d9c6','For very fair skin with a neutral undertone.'],
+  ['Ivory 2W','Satin skin','#ecc9ab','For fair skin with a warm, golden undertone.'],
+  ['Beige 3N','Satin skin','#d9a982','For light-medium skin with a neutral undertone.'],
+  ['Sand 4W','Satin skin','#c99068','For medium skin with a warm, olive undertone.'],
+  ['Honey 5W','Satin skin','#b9794f','For tan skin with a golden undertone.'],
+  ['Caramel 6N','Satin skin','#9a5d3a','For deep tan skin with a neutral undertone.'],
+  ['Espresso 7W','Satin skin','#6b3f28','For deep skin with a warm undertone.'],
+  ['Ebony 8N','Satin skin','#4a2a1c','For very deep skin with a neutral undertone.']]}
+};
+const KEYS=Object.keys(P);
+const PRESETS=[
+ ['Sunlit terracotta','Warm clay lip, apricot cheek, bronze lid.',{lip:[1,0,70],cheek:[1,0,45],eye:[1,0,50],brow:[1,0,45],base:[1,3,35]}],
+ ['Fig & dew','Sheer berry stain, petal flush, soft taupe.',{lip:[1,1,60],cheek:[1,1,40],eye:[1,1,40],brow:[1,1,35],base:[1,2,30]}],
+ ['Espresso studio','Spiced rosewood lip, toasted bronze, kohl.',{lip:[1,2,75],cheek:[1,3,40],eye:[1,4,55],brow:[1,3,50],base:[1,4,40]}],
+ ['Red carpet','Classic crimson, rose cheek, gilded lid.',{lip:[1,4,85],cheek:[1,1,35],eye:[1,3,45],brow:[1,0,50],base:[1,2,45]}],
+ ['Bare skin','Nothing on. Your natural face.',{lip:[0,0,70],cheek:[0,0,40],eye:[0,0,45],brow:[0,0,45],base:[0,2,35]}]
+];
+let S={lip:{on:1,i:0,int:70},cheek:{on:1,i:0,int:45},eye:{on:1,i:0,int:50},brow:{on:1,i:0,int:45},base:{on:1,i:3,int:35,smooth:40},light:'day',cmp:1,split:50,tab:'lip',bag:[]};
+
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sh=k=>P[k].shades[S[k].i];
+const col=k=>sh(k)[2];
+
+function presetMatch(p){return KEYS.every(k=>{const [on,i,int]=p[2][k];return on?(S[k].on&&S[k].i===i&&S[k].int===int):!S[k].on})}
+function ui(){
+ $('presets').innerHTML=PRESETS.map((p,n)=>{const a=presetMatch(p),shown=KEYS.filter(k=>p[2][k][0]);return `<button class="pre" data-p="${n}" aria-pressed="${a}"><div class="t"><h3>${p[0]}</h3><small>${a?'Active':shown.length?shown.length+' shades':'Clean'}</small></div><p>${p[1]}</p><div class="ds">${shown.filter(k=>k!=='base').map(k=>`<i style="--c:${P[k].shades[p[2][k][1]][2]}"></i>`).join('')||'<i style="--c:var(--line)"></i>'}</div></button>`}).join('');
+ $('wear').innerHTML=KEYS.map(k=>`<li class="${S[k].on?'':'x'}" style="--c:${col(k)}"><i></i>${P[k].tab}<span>${S[k].on?esc(sh(k)[0]):'Off'}</span></li>`).join('');
+ const k=S.tab,p=P[k],s=S[k];
+ $('prod').className='card prod'+(s.on?'':' off');
+ $('prod').innerHTML=`<div class="ptop"><div class="tabs" role="tablist">${KEYS.map(t=>`<button role="tab" data-t="${t}" aria-selected="${t===k}">${P[t].tab}</button>`).join('')}</div>
+  <label class="sw">${p.tab} on<input type="checkbox" id="onSw" ${s.on?'checked':''}><b></b></label></div>
+  <label class="rng">Pigment intensity<input type="range" id="intR" min="0" max="100" value="${s.int}"><output id="intO">${s.int}%</output></label>
+  ${k==='base'?`<label class="rng">Skin smoothing<input type="range" id="smR" min="0" max="100" value="${s.smooth}"><output id="smO">${s.smooth}%</output></label>`:''}
+  <div class="shades">${p.shades.map((x,i)=>`<button class="sh" data-i="${i}" aria-pressed="${i===s.i}"><span class="dot" style="--c:${x[2]}"></span><span><b>${x[0]}</b><small>${x[1]}</small></span></button>`).join('')}</div>`;
+ const x=sh(k),inBag=S.bag.some(b=>b[0]===k&&b[1]===s.i);
+ $('zone').textContent=p.zone;
+ $('insp').innerHTML=`<div class="ih"><span class="big" style="--c:${x[2]}"></span><div><h3>${x[0]}</h3><small>${p.line}</small></div><span class="pr">$${p.price}</span></div>
+  <div class="spec"><div><small>Finish</small><b>${x[1]}</b></div><div><small>Shade code</small><b>${x[2].toUpperCase()}</b></div></div>
+  <p>${x[3]}</p><button class="add${inBag?' in':''}" id="addBtn">${inBag?'In your bag ✓':'Add shade to bag'}</button>`;
+ const tot=S.bag.reduce((a,b)=>a+P[b[0]].price,0);
+ $('bag').innerHTML=`<div class="t"><h3>Studio bag</h3><b>$${tot}</b></div>${S.bag.length?`<ul class="bl">${S.bag.map((b,n)=>{const y=P[b[0]].shades[b[1]];return `<li style="--c:${y[2]}"><i></i><div>${y[0]}<br><small>${P[b[0]].line}</small></div><span>$${P[b[0]].price}</span><button data-rm="${n}" aria-label="Remove ${y[0]}">×</button></li>`}).join('')}</ul>`:'<p class="empty">Your bag is empty. Add shades you love from the inspector.</p>'}<p class="note">Sample shades and prices for this demo.</p>`;
+ $('bagN').textContent=S.bag.length;
+ document.querySelectorAll('#light button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.light));
+ $('cmpBtn').setAttribute('aria-pressed',!!S.cmp);$('cmpTxt').textContent=S.cmp?'On':'Off';
+ $('stage').classList.toggle('cmp',!!S.cmp);
+ $('cmp').value=S.split;$('cmpO').textContent=S.split+'%';$('split').style.left=S.split+'%';
+}
+function apply(patch){Object.assign(S[S.tab],patch);ui();redraw()}
+function setSplit(v){S.split=v;$('cmp').value=v;$('cmpO').textContent=v+'%';$('split').style.left=v+'%';redraw()}
+function bind(){
+ $('presets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=PRESETS[+b.dataset.p][2];for(const k of KEYS){const [on,i,int]=p[k];Object.assign(S[k],{on,i,int})}ui();redraw()});
+ $('reset').addEventListener('click',()=>{for(const k of KEYS)S[k].on=0;ui();redraw()});
+ const pr=$('prod');
+ pr.addEventListener('click',e=>{const t=e.target.closest('[data-t]'),s=e.target.closest('[data-i]');
+  if(t){S.tab=t.dataset.t;ui()}else if(s)apply({i:+s.dataset.i,on:1})});
+ pr.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='intR'){S[S.tab].int=+t.value;$('intO').textContent=t.value+'%';redraw()}
+  if(t.id==='smR'){S.base.smooth=+t.value;$('smO').textContent=t.value+'%';redraw()}});
+ pr.addEventListener('change',e=>{if(e.target.id==='onSw')apply({on:e.target.checked?1:0});else if(e.target.type==='range')ui()});
+ $('insp').addEventListener('click',e=>{if(e.target.id!=='addBtn')return;const k=S.tab,i=S[k].i;if(!S.bag.some(b=>b[0]===k&&b[1]===i))S.bag.push([k,i]);ui()});
+ $('bag').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){S.bag.splice(+b.dataset.rm,1);ui()}});
+ $('bagTop').addEventListener('click',()=>$('bag').scrollIntoView({behavior:'smooth',block:'center'}));
+ $('light').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(b){S.light=b.dataset.l;ui();redraw()}});
+ $('cmpBtn').addEventListener('click',()=>{S.cmp=S.cmp?0:1;ui();redraw()});
+ $('cmp').addEventListener('input',e=>setSplit(+e.target.value));
+ const st=$('stage');let drag=false;
+ const mv=e=>{const r=cv.getBoundingClientRect();setSplit(Math.round(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100))))};
+ st.addEventListener('pointerdown',e=>{if(!S.cmp||!src||e.target.closest('button'))return;drag=true;st.setPointerCapture(e.pointerId);mv(e)});
+ st.addEventListener('pointermove',e=>{if(drag)mv(e)});
+ st.addEventListener('pointerup',()=>drag=false);st.addEventListener('pointercancel',()=>drag=false);
+ for(const id of ['camBtn','camTop'])$(id).addEventListener('click',startCam);
+ for(const id of ['upBtn','upTop'])$(id).addEventListener('click',()=>$('file').click());
+ $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadPhoto(f);e.target.value=''});
+ st.addEventListener('dragover',e=>e.preventDefault());
+ st.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('image/'))loadPhoto(f)});
+ $('snapBtn').addEventListener('click',snap);
+ $('dl').addEventListener('click',async e=>{
+  if(!self.claude)return;
+  e.preventDefault();
+  const d=await self.claude?.use?.('downloads');
+  if(!d){say('Right-click or long-press the picture to save it.',5000);return}
+  cv.toBlob(async b=>{try{await d.save({filename:'my-look.png',data:b})}catch(err){}},'image/png');
+ });
+ $('close').addEventListener('click',()=>$('modal').classList.remove('on'));
+ $('modal').addEventListener('click',e=>{if(e.target.id==='modal')e.target.classList.remove('on')});
+ addEventListener('keydown',e=>{if(e.key==='Escape')$('modal').classList.remove('on')});
+}
+function say(t,ms){const m=$('msg');m.textContent=t;m.classList.toggle('on',!!t);clearTimeout(say.t);if(ms)say.t=setTimeout(()=>m.classList.remove('on'),ms)}
+function mesh(t,c){const m=$('mesh');m.textContent=t;m.className='pill '+(c||'')}
+function snap(){
+ if(!src){say('Start the camera or upload a selfie first.',4000);return}
+ const u=cv.toDataURL('image/png');$('snapImg').src=u;$('dl').href=u;$('modal').classList.add('on');$('close').focus();
+}
+
+/* ---------- face tracker ---------- */
+let fm=null,fmReady=null,lm=null,src=null,mirror=false,busy=false,video=null,stream=null,photoMode=false;
+function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function tracker(){
+ if(fmReady)return fmReady;
+ mesh('Loading face mesh…','load');say('Loading the face tracker…');
+ fmReady=(async()=>{
+  if(BASE==='mp/'){
+   await loadScript('mp/mp_assets.js');
+   const buf={};const dec=k=>buf[k]||(buf[k]=Uint8Array.from(atob(window.__mpB64[k]),c=>c.charCodeAt(0)).buffer);
+   window.__mpBin=k=>Promise.resolve(dec(k));
+   const of=window.fetch.bind(window);
+   window.fetch=(u,o)=>String(u).endsWith('face_mesh.binarypb')?Promise.resolve(new Response(dec('graph'))):of(u,o);
+  }
+  await loadScript(BASE+'face_mesh.js');
+  fm=new FaceMesh({locateFile:f=>BASE+f});
+  fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.5,minTrackingConfidence:.5});
+  fm.onResults(r=>{lm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0]||null;busy=false;
+   if(photoMode){say(lm?'':'No face found. Try a well-lit, front-facing photo.',lm?0:6000)}
+   mesh(lm?'AR face mesh ready':'Looking for a face…',lm?'ready':'load');
+   redraw()});
+  await fm.initialize();say('');mesh('AR face mesh ready','ready');
+ })().catch(err=>{fmReady=null;mesh('Face mesh failed','err');say('The face tracker could not load. Check your connection and try again.');throw err});
+ return fmReady;
+}
+
+/* ---------- camera ---------- */
+async function startCam(){
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('none');
+  stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:720},facingMode:'user'},audio:false});
+ }catch(e){
+  say('Camera access was blocked. Allow the camera in your browser settings, or upload a selfie instead.',12000);return;
+ }
+ $('start').style.display='none';$('stage').classList.add('live');photoMode=false;mirror=true;lm=null;
+ video=document.createElement('video');video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
+ src=video;
+ try{await tracker()}catch(e){return}
+ const loop=async()=>{if(src!==video)return;
+  if(!busy&&video.readyState>=2){busy=true;try{await fm.send({image:video})}catch(e){busy=false}}
+  else redraw();
+  requestAnimationFrame(loop)};
+ loop();
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video=null}
+
+/* ---------- photo ---------- */
+function loadPhoto(f){
+ stopCam();
+ const img=new Image();
+ img.onload=async()=>{
+  const sc=Math.min(1,1280/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
+  src=c;mirror=false;photoMode=true;lm=null;$('start').style.display='none';$('stage').classList.add('live');redraw();
+  try{await tracker();say('Finding your face…');busy=true;await fm.send({image:c})}catch(e){}
+ };
+ img.onerror=()=>say('That file could not be opened as an image.',5000);
+ img.src=URL.createObjectURL(f);
+}
+
+/* ---------- makeup rendering ---------- */
+const IDX={
+ oval:[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109],
+ lipO:[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146],
+ lipI:[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95],
+ eyeL:[33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7],
+ eyeR:[263,466,388,387,386,385,384,398,362,382,381,380,374,373,390,249],
+ browL:[70,63,105,66,107,55,65,52,53,46],
+ browR:[300,293,334,296,336,285,295,282,283,276],
+ shL:[33,246,161,160,159,158,157,173,133,55,65,52,53,46],
+ shR:[263,466,388,387,386,385,384,398,362,285,295,282,283,276]
+};
+const L1=document.createElement('canvas'),L2=document.createElement('canvas'),SM=document.createElement('canvas');
+const g1=L1.getContext('2d'),g2=L2.getContext('2d'),gs=SM.getContext('2d');
+let W=0,H=0;
+const pt=i=>[lm[i].x*W,lm[i].y*H];
+function shape(g,ids,dx=0){const p=ids.map(pt),n=p.length;g.moveTo((p[0][0]+p[n-1][0])/2+dx,(p[0][1]+p[n-1][1])/2);
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];g.quadraticCurveTo(a[0]+dx,a[1],(a[0]+b[0])/2+dx,(a[1]+b[1])/2)}g.closePath()}
+function soft(g,draw,blur,mode='source-over'){const off=W*3;g.save();g.globalCompositeOperation=mode;g.shadowColor='#fff';g.shadowBlur=blur;g.shadowOffsetX=off;g.fillStyle='#fff';g.beginPath();draw(-off);g.fill('evenodd');g.restore()}
+function tint(color){g2.globalCompositeOperation='source-over';g2.clearRect(0,0,W,H);g2.fillStyle=color;g2.fillRect(0,0,W,H);g2.globalCompositeOperation='destination-in';g2.drawImage(L1,0,0);g2.globalCompositeOperation='source-over';return L2}
+function put(c,mode,a){if(a<=0)return;ctx.globalCompositeOperation=mode;ctx.globalAlpha=Math.min(1,a);ctx.drawImage(c,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+
+function makeup(){
+ const fw=dist(pt(234),pt(454));
+ if(S.base.on){
+  g1.clearRect(0,0,W,H);
+  soft(g1,dx=>shape(g1,IDX.oval,dx),fw*.05);
+  for(const [r,b] of [['eyeL',.03],['eyeR',.03],['browL',.02],['browR',.02],['lipO',.02]])soft(g1,dx=>shape(g1,IDX[r],dx),fw*b,'destination-out');
+  const sm=S.base.smooth/100;
+  if(sm>0){const k=Math.max(24,Math.round(W/90));SM.width=Math.ceil(W/k*6);SM.height=Math.ceil(H/k*6);
+   gs.drawImage(src,0,0,SM.width,SM.height);
+   g2.globalCompositeOperation='source-over';g2.clearRect(0,0,W,H);g2.imageSmoothingQuality='high';g2.drawImage(SM,0,0,W,H);
+   g2.globalCompositeOperation='destination-in';g2.drawImage(L1,0,0);g2.globalCompositeOperation='source-over';
+   put(L2,'source-over',sm*.55)}
+  const i=S.base.int/100,c=tint(col('base'));
+  put(c,'soft-light',i*.9);put(c,'color',i*.25);put(c,'source-over',i*.12);
+ }
+ if(S.brow.on){
+  g1.clearRect(0,0,W,H);
+  soft(g1,dx=>{shape(g1,IDX.browL,dx);shape(g1,IDX.browR,dx)},fw*.012);
+  const i=S.brow.int/100,c=tint(col('brow'));put(c,'multiply',i*.7);put(c,'color',i*.5);
+ }
+ if(S.eye.on){
+  g1.clearRect(0,0,W,H);
+  soft(g1,dx=>shape(g1,IDX.shL,dx),fw*.035);soft(g1,dx=>shape(g1,IDX.shR,dx),fw*.035);
+  soft(g1,dx=>{shape(g1,IDX.eyeL,dx);shape(g1,IDX.eyeR,dx)},fw*.006,'destination-out');
+  const i=S.eye.int/100,c=tint(col('eye'));put(c,'multiply',i*.75);put(c,'color',i*.35);
+  if(sh('eye')[1]==='Shimmer'){g1.clearRect(0,0,W,H);
+   for(const [a,b] of [[159,105],[386,334]]){const p=pt(a),q=pt(b);soft(g1,dx=>g1.ellipse(p[0]+(q[0]-p[0])*.3+dx,p[1]+(q[1]-p[1])*.3,fw*.05,fw*.025,0,0,Math.PI*2),fw*.03)}
+   put(tint('#fff4dc'),'screen',i*.35)}
+ }
+ if(S.cheek.on){
+  g1.clearRect(0,0,W,H);
+  const r=fw*.14;
+  for(const [a,b] of [[50,234],[280,454]]){const p=pt(a),q=pt(b),cx=p[0]+(q[0]-p[0])*.15,cy=p[1]-fw*.01;
+   const gr=g1.createRadialGradient(cx,cy,0,cx,cy,r);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.55,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');
+   g1.fillStyle=gr;g1.beginPath();g1.ellipse(cx,cy,r,r*.8,0,0,Math.PI*2);g1.fill()}
+  const i=S.cheek.int/100*(sh('cheek')[1]==='Sheer'?.75:1),c=tint(col('cheek'));put(c,'multiply',i*.55);put(c,'soft-light',i*.6);
+ }
+ if(S.lip.on){
+  g1.clearRect(0,0,W,H);
+  soft(g1,dx=>{shape(g1,IDX.lipO,dx);shape(g1,IDX.lipI,dx)},fw*.012);
+  const f=sh('lip')[1],i=S.lip.int/100*(f==='Sheer'?.7:1),c=tint(col('lip')),matte=/Matte/i.test(f);
+  put(c,'color',i*.95);put(c,'multiply',i*(matte?.75:.5));
+  if(matte)put(c,'source-over',i*.25);
+  else{
+   const glossy=f==='Gloss'||f==='Sheer';
+   g1.clearRect(0,0,W,H);const a=pt(14),b=pt(17),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2-dist(a,b)*.1,rw=dist(pt(61),pt(291))*(glossy?.2:.14);
+   soft(g1,dx=>g1.ellipse(cx+dx,cy,rw,rw*.35,0,0,Math.PI*2),rw*.6);
+   soft(g1,dx=>shape(g1,IDX.lipI,dx),fw*.006,'destination-out');
+   put(tint('#ffffff'),'screen',S.lip.int/100*(glossy?.6:.3));
+  }
+ }
+}
+const LIGHT={studio:[['#ffb36b','soft-light',.45],['#ffe2c2','multiply',.25]],eve:[['#5a3f7a','multiply',.28],['#ff9a60','soft-light',.25]]};
+function base(){ctx.setTransform(mirror?-1:1,0,0,1,mirror?W:0,0);ctx.drawImage(src,0,0,W,H)}
+function redraw(){
+ if(!src)return;
+ const sw=src.videoWidth||src.width,shh=src.videoHeight||src.height;if(!sw)return;
+ if(cv.width!==sw||cv.height!==shh){cv.width=sw;cv.height=shh}
+ W=sw;H=shh;if(L1.width!==W||L1.height!==H){L1.width=L2.width=W;L1.height=L2.height=H}
+ $('stage').style.aspectRatio=W+'/'+H;
+ base();
+ if(lm)makeup();
+ if(S.cmp){const x=W*S.split/100;ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.beginPath();ctx.rect(0,0,x,H);ctx.clip();base();ctx.restore()}
+ ctx.setTransform(1,0,0,1,0,0);
+ for(const [c,m,a] of LIGHT[S.light]||[]){ctx.globalCompositeOperation=m;ctx.globalAlpha=a;ctx.fillStyle=c;ctx.fillRect(0,0,W,H)}
+ ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+}
+
+/* ---------- start ---------- */
+function start(d){if(d&&d.S&&d.S.bag)S=d.S;ui();bind();hot?.snapshot(()=>({S}))}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+</script>
+</body>
+</html>
