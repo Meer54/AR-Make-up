@@ -263,6 +263,7 @@ const P={
   ['Soft black','Natural','#2a2220','A softened black for black and very dark brown hair.'],
   ['Honey blonde','Natural','#8a6a48','A golden light brown for blonde brows.']]},
  base:{tab:'Base',zone:'Face zone',line:'Skin veil foundation',price:38,shades:[
+  ['Auto match','Matches your skin','#d4a588','Reads your own skin tone and evens it out without changing its colour. The most natural option.'],
   ['Porcelain 1N','Satin skin','#f3d9c6','For very fair skin with a neutral undertone.'],
   ['Ivory 2W','Satin skin','#ecc9ab','For fair skin with a warm, golden undertone.'],
   ['Beige 3N','Satin skin','#d9a982','For light-medium skin with a neutral undertone.'],
@@ -274,13 +275,14 @@ const P={
 };
 const KEYS=Object.keys(P);
 const PRESETS=[
- ['Sunlit terracotta','Warm clay lip, apricot cheek, bronze lid.',{lip:[1,0,70],cheek:[1,0,45],eye:[1,0,50],brow:[1,0,45],base:[1,3,35]}],
- ['Fig & dew','Sheer berry stain, petal flush, soft taupe.',{lip:[1,1,60],cheek:[1,1,40],eye:[1,1,40],brow:[1,1,35],base:[1,2,30]}],
- ['Espresso studio','Spiced rosewood lip, toasted bronze, kohl.',{lip:[1,2,75],cheek:[1,3,40],eye:[1,4,55],brow:[1,3,50],base:[1,4,40]}],
- ['Red carpet','Classic crimson, rose cheek, gilded lid.',{lip:[1,4,85],cheek:[1,1,35],eye:[1,3,45],brow:[1,0,50],base:[1,2,45]}],
- ['Bare skin','Nothing on. Your natural face.',{lip:[0,0,70],cheek:[0,0,40],eye:[0,0,45],brow:[0,0,45],base:[0,2,35]}]
+ ['Natural','Your-lips-but-better nude, soft apricot glow, barely-there taupe.',{lip:[1,5,45],cheek:[1,0,30],eye:[1,1,25],brow:[1,0,30],base:[1,0,40]}],
+ ['Sunlit terracotta','Warm clay lip, apricot cheek, bronze lid.',{lip:[1,0,60],cheek:[1,0,38],eye:[1,0,35],brow:[1,0,35],base:[1,0,40]}],
+ ['Fig & dew','Sheer berry stain, petal flush, soft taupe.',{lip:[1,1,50],cheek:[1,1,32],eye:[1,1,30],brow:[1,1,30],base:[1,0,35]}],
+ ['Espresso studio','Spiced rosewood lip, toasted bronze, kohl.',{lip:[1,2,65],cheek:[1,3,32],eye:[1,4,45],brow:[1,3,40],base:[1,0,45]}],
+ ['Red carpet','Classic crimson, rose cheek, gilded lid.',{lip:[1,4,80],cheek:[1,1,30],eye:[1,3,35],brow:[1,0,40],base:[1,0,50]}],
+ ['Bare skin','Nothing on. Your natural face.',{lip:[0,0,45],cheek:[0,0,30],eye:[0,0,25],brow:[0,0,30],base:[0,0,40]}]
 ];
-let S={lip:{on:1,i:0,int:70},cheek:{on:1,i:0,int:45},eye:{on:1,i:0,int:50},brow:{on:1,i:0,int:45},base:{on:1,i:3,int:35,smooth:40},light:'day',cmp:1,split:50,tab:'lip',bag:[]};
+let S={lip:{on:1,i:5,int:45},cheek:{on:1,i:0,int:30},eye:{on:1,i:1,int:25},brow:{on:1,i:0,int:30},base:{on:1,i:0,int:40,smooth:35},light:'day',cmp:1,split:50,tab:'lip',bag:[]};
 
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
@@ -479,15 +481,20 @@ function makeup(){
   const sh2=ov.map(([x,y])=>[cx+(x-cx)*.92,cy+(y-cy)*.9]);
   const m=mask(()=>{soft(g1,dx=>poly(g1,sh2,dx),fw*.09);
    for(const [r,b] of [['eyeL',.025],['eyeR',.025],['browL',.02],['browR',.02],['lipO',.015]])soft(g1,dx=>shape(g1,IDX[r],dx),fw*b,'destination-out')});
-  const sm=S.base.smooth/100,amt=S.base.int/100*.55,T=rgb(col('base')),Lt=lum(...T)||1;
+  let sr=0,sg=0,sb=0,sc=0;
+  for(const p of [50,280,101,330,151,206,426,36,266]){const [x,y]=pt(p);for(let oy=-2;oy<=2;oy+=2)for(let ox=-2;ox<=2;ox+=2){const xi=Math.round(x)+ox-BX,yi=Math.round(y)+oy-BY;if(xi>=0&&yi>=0&&xi<BW&&yi<BH){const q=(yi*BW+xi)*4;sr+=d[q];sg+=d[q+1];sb+=d[q+2];sc++}}}
+  const MS=sc?[sr/sc,sg/sc,sb/sc]:[200,160,130],mL=lum(...MS);
+  const auto=S.base.i===0,T=rgb(col('base')),Lt=lum(...T),pull=auto?0:.3;
+  const TC=[0,1,2].map(c=>(MS[c]-mL)*(1-pull)+(T[c]-Lt)*pull),shift=auto?0:Math.max(-25,Math.min(25,(Lt-mL)*.15));
+  const sm=S.base.smooth/100,amt=S.base.int/100;
   let bl=null;
   if(sm>0){const sw=Math.max(8,Math.round(BW/7)),shh=Math.max(8,Math.round(BH/7));SM.width=sw;SM.height=shh;
    gs.drawImage(WC,BX,BY,BW,BH,0,0,sw,shh);g2.clearRect(0,0,BW,BH);g2.imageSmoothingQuality='high';g2.drawImage(SM,0,0,sw,shh,0,0,BW,BH);bl=g2.getImageData(0,0,BW,BH).data}
   for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
    let r=d[i],g=d[i+1],b=d[i+2];
-   if(bl){const L0=lum(r,g,b),w=sm*a*Math.max(0,1-Math.abs(L0-lum(bl[i],bl[i+1],bl[i+2]))/26)*.85;r+=(bl[i]-r)*w;g+=(bl[i+1]-g)*w;b+=(bl[i+2]-b)*w}
-   const k=lum(r,g,b)/Lt,t=a*amt;
-   r+=(T[0]*k-r)*t;g+=(T[1]*k-g)*t;b+=(T[2]*k-b)*t;
+   if(bl){const L0=lum(r,g,b),w=sm*a*Math.max(0,1-Math.abs(L0-lum(bl[i],bl[i+1],bl[i+2]))/22)*.7;r+=(bl[i]-r)*w;g+=(bl[i+1]-g)*w;b+=(bl[i+2]-b)*w}
+   const L=lum(r,g,b),t=a*amt*.75,nL=L+shift*a*amt;
+   r=nL+(r-L)+(TC[0]-(r-L))*t;g=nL+(g-L)+(TC[1]-(g-L))*t;b=nL+(b-L)+(TC[2]-(b-L))*t;
    d[i]=r;d[i+1]=g;d[i+2]=b}
  }
 
@@ -498,7 +505,7 @@ function makeup(){
   sk=c?sk/c:160;
   const T=rgb(col('brow')),Lt=lum(...T)||1,amt=S.brow.int/100;
   for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
-   const L0=lum(d[i],d[i+1],d[i+2]),hair=Math.min(1,Math.max(0,(sk-L0)/(sk*.3))),k=Math.min(1.4,Math.pow(L0/Lt,.6)*.9),t=a*amt*(.3+.7*hair),f=a*amt*.22;
+   const L0=lum(d[i],d[i+1],d[i+2]),hair=Math.min(1,Math.max(0,(sk-L0)/(sk*.3))),k=Math.min(1.4,Math.pow(L0/Lt,.6)*.9),t=a*amt*(.15+.65*hair),f=a*amt*.12;
    for(let c2=0;c2<3;c2++){let v=d[i+c2];v+=(T[c2]*k-v)*t;v*=1-f*(1-T[c2]/255);d[i+c2]=v}}
  }
 
@@ -509,7 +516,7 @@ function makeup(){
   const T=rgb(col('eye')),Lt=lum(...T)||1,amt=S.eye.int/100,shim=sh('eye')[1]==='Shimmer';
   for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
    const L0=lum(d[i],d[i+1],d[i+2]),k=Math.pow(L0/Lt,.5),t=a*amt;
-   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.12,lt=Math.min(255,T[c]*k);v+=(mul-v)*t*.75;v+=(lt-v)*t*.35;if(shim)v+=(255-v)*t*t*.22;d[i+c]=v}}
+   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.12,lt=Math.min(255,T[c]*k);v+=(mul-v)*t*.6;v+=(lt-v)*t*.22;if(shim)v+=(255-v)*t*t*.18;d[i+c]=v}}
  }
 
  /* ---- blush: angled sweep along the cheekbone ---- */
@@ -521,23 +528,29 @@ function makeup(){
   const T=rgb(col('cheek')),Lt=lum(...T)||1,amt=S.cheek.int/100*(sh('cheek')[1]==='Sheer'?.75:1);
   for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
    const L0=lum(d[i],d[i+1],d[i+2]),k=L0/Lt,t=a*amt;
-   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.18;v+=(mul-v)*t*.55;v+=(T[c]*k-v)*t*.18;d[i+c]=v}}
+   for(let c=0;c<3;c++){let v=d[i+c];const mul=v*T[c]/255*1.18;v+=(mul-v)*t*.45;v+=(T[c]*k-v)*t*.12;d[i+c]=v}}
  }
 
  /* ---- lipstick: recolour while keeping lip lines and natural shine ---- */
  if(S.lip.on){
-  const m=mask(()=>soft(g1,dx=>{shape(g1,IDX.lipO,dx);shape(g1,IDX.lipI,dx)},fw*.006));
+  const lo=IDX.lipO.map(pt),lc=[lo.reduce((a,p)=>a+p[0],0)/lo.length,lo.reduce((a,p)=>a+p[1],0)/lo.length];
+  const loS=lo.map(p=>lerp(lc,p,.975));
+  const m=mask(()=>soft(g1,dx=>{poly(g1,loS,dx);shape(g1,IDX.lipI,dx)},fw*.008));
   let sum=0,cnt=0;for(let i=0;i<N;i+=4)if(m[i+3]>160){sum+=lum(d[i],d[i+1],d[i+2]);cnt++}
   const mean=cnt?sum/cnt:120,T=rgb(col('lip')),f=sh('lip')[1],matte=/Matte/i.test(f),gloss=f==='Gloss'||f==='Sheer';
-  const amt=S.lip.int/100*(f==='Sheer'?.55:1);
+  const amt=S.lip.int/100*(f==='Sheer'?.6:.92),Lt=lum(...T)||1,q=matte?.75:f==='Sheer'?.3:.55;
+  const C1=pt(61),C2=pt(291),cw=dist(C1,C2)*.14;
   let hl=null;
-  if(!matte){const a=pt(14),b=pt(17),c=lerp(a,b,.4),rw=dist(pt(61),pt(291))*(gloss?.17:.12);
-   hl=mask(()=>{soft(g1,dx=>g1.ellipse(c[0]+dx,c[1],rw,rw*.3,0,0,Math.PI*2),rw*.5);const u=lerp(pt(0),pt(13),.45);soft(g1,dx=>g1.ellipse(u[0]+dx,u[1],rw*.5,rw*.15,0,0,Math.PI*2),rw*.35,'source-over',.6)})}
-  for(let i=0;i<N;i+=4){const a=m[i+3]/255;if(a<.01)continue;
+  if(!matte){const a=pt(14),b=pt(17),c=lerp(a,b,.4),rw=dist(C1,C2)*(gloss?.16:.11);
+   hl=mask(()=>{soft(g1,dx=>g1.ellipse(c[0]+dx,c[1],rw,rw*.28,0,0,Math.PI*2),rw*.6);const u=lerp(pt(0),pt(13),.45);soft(g1,dx=>g1.ellipse(u[0]+dx,u[1],rw*.45,rw*.13,0,0,Math.PI*2),rw*.4,'source-over',.5)})}
+  for(let i=0;i<N;i+=4){let a=m[i+3]/255;if(a<.01)continue;
+   const px=BX+(i>>2)%BW,py=BY+((i>>2)/BW|0),cf=Math.min(1,Math.min(Math.hypot(px-C1[0],py-C1[1]),Math.hypot(px-C2[0],py-C2[1]))/cw);
+   a*=.3+.7*cf*cf*(3-2*cf);
    const L0=lum(d[i],d[i+1],d[i+2]);let k=L0/mean;
-   k=matte?Math.min(1.12,1+(k-1)*.55):Math.min(1.5,k*(gloss?1.04:1));
-   const spec=matte?0:Math.max(0,k-1.12)*(gloss?260:150)+(hl?hl[i+3]/255*(gloss?120:55):0),t=a*amt;
-   for(let c=0;c<3;c++){let v=d[i+c];const tgt=T[c]*k+spec;v+=(tgt-v)*t;d[i+c]=v}}
+   k=matte?Math.min(1.06,.15+k*.85):Math.min(1.45,k*(gloss?1.03:1));
+   const Ln=L0*(1-q)+Lt*k*q,sc=Math.max(.6,Math.min(1.08,Math.sqrt(Ln/Lt)));
+   const spec=matte?0:Math.max(0,k-1.15)*(gloss?200:110)+(hl?hl[i+3]/255*(gloss?90:40):0),t=a*amt;
+   for(let c=0;c<3;c++){let v=d[i+c];const tgt=Ln+(T[c]-Lt)*sc+spec;v+=(tgt-v)*t;d[i+c]=v}}
  }
  wg.putImageData(img,BX,BY);
 }
@@ -560,7 +573,7 @@ function redraw(){
 }
 
 /* ---------- start ---------- */
-function start(d){if(d&&d.S&&d.S.bag)S=d.S;ui();bind();hot?.snapshot(()=>({S}))}
+function start(d){if(d&&d.S&&d.S.bag&&d.S.v===2)S=d.S;S.v=2;ui();bind();hot?.snapshot(()=>({S}))}
 hot?.ready?hot.ready(start):start(hot?.data??{});
 </script>
 </body>
